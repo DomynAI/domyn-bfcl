@@ -483,6 +483,22 @@ def test_decode_execute_renders_xml_call_as_function_string():
     assert calls == ["get_user_info(user_id=7890)"]
 
 
+def test_decode_execute_joins_a_json_surrogate_pair_into_one_character():
+    """json.dumps escapes an emoji as a surrogate pair; ast.literal_eval would read it
+    as two lone surrogates, which the multi-turn score file cannot encode."""
+    raw = '<tool_call>\n{"name": "echo", "arguments": {"content": "### \\ud83c\\udfaf Ideas"}}\n</tool_call>'
+    (call,) = DomynHandler.decode_execute(_make_handler(), raw, has_tool_call_tag=False)
+    assert call == "echo(content='### 🎯 Ideas')"
+    call.encode("utf-8")
+
+
+def test_parse_keeps_non_ascii_arguments_unescaped():
+    resp = _mock_response(tool_calls=[_tool_call("echo", '{"content": "\\ud83c\\udfaf caf\\u00e9"}')])
+    out = _make_handler()._parse_query_response_prompting(resp)
+    assert '"content": "🎯 café"' in out["model_responses"]
+    assert _decode(out["model_responses"]) == [{"echo": {"content": "🎯 café"}}]
+
+
 # ── chat history: past calls replay natively, results carry their ids ─────────
 
 

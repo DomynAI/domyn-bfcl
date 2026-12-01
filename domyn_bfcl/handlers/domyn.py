@@ -276,7 +276,8 @@ class DomynHandler(DomynOSSMixin):
                 args = json.loads(fn.arguments)
             except json.JSONDecodeError:
                 args = fn.arguments
-            parts.append(f'<tool_call>\n{{"name": "{fn.name}", "arguments": {json.dumps(args)}}}\n</tool_call>')
+            arguments = json.dumps(args, ensure_ascii=False)
+            parts.append(f'<tool_call>\n{{"name": "{fn.name}", "arguments": {arguments}}}\n</tool_call>')
 
         # vLLM surfaces the thinking out-of-band when a reasoning parser is
         # enabled; without one it stays inline in the content as <think>...</think>.
@@ -427,7 +428,10 @@ class DomynHandler(DomynOSSMixin):
         Edge's asks for a nested <function=...><parameter=...> block (left raw in
         the content when the server's tool parser does not pick it up).
         JSON is tried first; the XML parse is a fallback, and cannot fire on a
-        JSON payload because XML tags never parse as JSON.
+        JSON payload because XML tags never parse as JSON. JSON also comes before
+        ``ast.literal_eval``, which reads a JSON surrogate pair such as
+        an escaped emoji as two lone surrogates instead of one emoji; the
+        multi-turn executor then stores those, and writing the score file fails.
 
         ``coerce`` turns XML argument text into the JSON value it encodes; pass
         False for the Java/JavaScript categories, which need raw strings.
@@ -436,14 +440,14 @@ class DomynHandler(DomynOSSMixin):
         for match in _TOOL_CALL_RE.findall(input_string):
             match = match.strip()
             try:
-                result.append(ast.literal_eval(match))
-                continue
-            except (SyntaxError, ValueError):
-                pass
-            try:
                 result.append(json.loads(match))
                 continue
             except json.JSONDecodeError:
+                pass
+            try:
+                result.append(ast.literal_eval(match))
+                continue
+            except (SyntaxError, ValueError):
                 pass
             result.extend(_parse_xml_tool_calls(match, coerce))
 
