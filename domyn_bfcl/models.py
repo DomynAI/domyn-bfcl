@@ -12,7 +12,6 @@ from bfcl_eval.model_handler.local_inference.nanbeige_fc import NanbeigeFCHandle
 from bfcl_eval.model_handler.local_inference.qwen_fc import QwenFCHandler
 
 from domyn_bfcl.handlers.chat_fc import ChatFCHandler
-from domyn_bfcl.handlers.domyn import DomynHandler
 from domyn_bfcl.handlers.ministral_fc import MinistralFCHandler
 from domyn_bfcl.handlers.mock import MockHandler
 from domyn_bfcl.handlers.nemotron_fc import NemotronOSSHandler
@@ -145,7 +144,7 @@ MODEL_CONFIGS = {
         "https://huggingface.co/domyn/Domyn-Edge-SFT",
         "Domyn",
         "apache-2.0",
-        DomynHandler,
+        ChatFCHandler,
         underscore_to_dot=True,
     ),
     "Domyn/Domyn-Small-FC": _oss(
@@ -154,7 +153,7 @@ MODEL_CONFIGS = {
         "https://huggingface.co/domyn/Domyn-Small-v1.0",
         "Domyn",
         "mit",
-        DomynHandler,
+        ChatFCHandler,
         underscore_to_dot=True,
     ),
     "HuggingFaceTB/SmolLM3-3B-FC": _oss(
@@ -166,7 +165,7 @@ MODEL_CONFIGS = {
         ChatFCHandler,
         underscore_to_dot=True,
     ),
-    # No upstream or Domyn handler fits these: the server's chat template and
+    # No upstream handler fits these: the server's chat template and
     # --tool-call-parser do the formatting (see ChatFCHandler).
     "allenai/Olmo-3-7B-Instruct-FC": _oss(
         "allenai/Olmo-3-7B-Instruct-FC",

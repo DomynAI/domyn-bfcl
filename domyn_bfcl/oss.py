@@ -167,7 +167,7 @@ class DomynOSSMixin(OSSHandler):
 
         ``max_context_length`` is the architecture's limit (from the model config);
         ``max_model_len`` is what the server will actually accept. The smaller binds.
-        Shared by the completions requests here and DomynHandler's chat completions.
+        Shared by the completions requests here and ChatFCHandler's chat completions.
         """
         window = min(
             self.generation_config.max_model_len or self.max_context_length,
