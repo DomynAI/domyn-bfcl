@@ -12,13 +12,13 @@ from openai import APIConnectionError
 
 from domyn_bfcl import models
 from domyn_bfcl.config import GenerationConfig
-from domyn_bfcl.handlers.domyn import DomynHandler
+from domyn_bfcl.handlers.chat_fc import ChatFCHandler
 from domyn_bfcl.oss import DomynOSSMixin
 
 
 @pytest.fixture
 def handler():
-    handler = DomynHandler.__new__(DomynHandler)
+    handler = ChatFCHandler.__new__(ChatFCHandler)
     handler.generation_config = GenerationConfig(session_routing=True, temperature=0)
     handler.model_path_or_id = "m"
     handler.max_context_length = 100
@@ -32,7 +32,7 @@ def handler():
 
 @pytest.mark.parametrize("chat", [False, True])
 def test_sessions_follow_inference_and_remain_isolated_across_threads(monkeypatch, chat, handler):
-    query = DomynHandler._query_prompting if chat else DomynOSSMixin._query_prompting
+    query = ChatFCHandler._query_prompting if chat else DomynOSSMixin._query_prompting
     barrier = Barrier(2)
     captured = []
 
@@ -67,7 +67,7 @@ def test_sessions_follow_inference_and_remain_isolated_across_threads(monkeypatc
 
 
 def test_single_turn_session_is_final_and_does_not_leak_after_error(monkeypatch):
-    handler = DomynHandler.__new__(DomynHandler)
+    handler = ChatFCHandler.__new__(ChatFCHandler)
     handler.generation_config = GenerationConfig(session_routing=True)
     captured = []
 
