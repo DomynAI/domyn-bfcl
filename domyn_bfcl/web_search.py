@@ -23,6 +23,7 @@ import os
 import random
 import threading
 import time
+from typing import Any, cast
 
 import requests
 from bfcl_eval.eval_checker.multi_turn_eval.func_source_code.web_search import (
@@ -150,8 +151,8 @@ class WebSearchAPI(UpstreamWebSearchAPI):
     # Upstream annotates `-> str` yet returns {"content": ...} or {"error": ...}
     def fetch_url_content(self, url: str, mode: str = "raw") -> dict:  # pyright: ignore[reportIncompatibleMethodOverride]
         """Upstream's tool (same arguments, same result shape), with the page cut to ``_FETCH_MAX_CHARS``."""
-        result = super().fetch_url_content(url, mode)
-        content = result.get("content") if isinstance(result, dict) else None
+        result = cast("dict[str, Any]", super().fetch_url_content(url, mode))
+        content = result.get("content")
         if _FETCH_MAX_CHARS > 0 and isinstance(content, str) and len(content) > _FETCH_MAX_CHARS:
             result["content"] = (
                 content[:_FETCH_MAX_CHARS] + f"\n\n[... truncated at {_FETCH_MAX_CHARS} of {len(content)} characters]"
