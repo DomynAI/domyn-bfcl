@@ -3,12 +3,17 @@
 
 """Brave Search behind BFCL's ``web_search`` tool, in place of upstream's SerpAPI.
 
-Divergence from upstream ``bfcl_eval...func_source_code.web_search``: only
-``search_engine_query`` differs. It queries Brave (``$BRAVE_API_KEY``), with a request
-rate shared across threads (``$BRAVE_MIN_REQUEST_INTERVAL``, default 0.11 s), backoff
-on 429 capped at 900 s in total (upstream retries forever), and the tool's DuckDuckGo
-``region`` mapped to Brave's ``country``/``search_lang``. Results keep upstream's
-``title``/``href``/``body`` shape. ``fetch_url_content`` is upstream's.
+Divergences from upstream ``bfcl_eval...func_source_code.web_search``:
+
+- ``search_engine_query`` queries Brave (``$BRAVE_API_KEY``), with a request rate shared
+  across threads (``$BRAVE_MIN_REQUEST_INTERVAL``, default 0.11 s), backoff on 429 capped
+  at 900 s in total (upstream retries forever), and the tool's DuckDuckGo ``region``
+  mapped to Brave's ``country``/``search_lang``. Results keep upstream's
+  ``title``/``href``/``body`` shape.
+- ``fetch_url_content`` is upstream's, with the page cut to ``$BFCL_FETCH_MAX_CHARS``
+  characters (default 32,000; 0 turns the cap off) and a note saying so. Upstream returns
+  pages whole, up to ~400k characters in raw mode, so a few fetches outgrew a 131k-token
+  window and the entry was not sent at all (scored as wrong).
 
 ``domyn_bfcl.install`` points ``CLASS_FILE_PATH_MAPPING["WebSearchAPI"]`` here; the
 multi-turn executor looks the class up by that name in this module.
@@ -18,6 +23,7 @@ import os
 import random
 import threading
 import time
+from typing import Any, cast
 
 import requests
 from bfcl_eval.eval_checker.multi_turn_eval.func_source_code.web_search import (
@@ -36,6 +42,14 @@ except ValueError:
     _BRAVE_MIN_INTERVAL = 0.11
 _brave_lock = threading.Lock()
 _brave_next_allowed = 0.0
+
+# Upstream's fetch modes return raw HTML (~2.7 characters per token), Markdown or plain
+# text; 32k characters keep the median page whole and five fetches under ~65k tokens.
+FETCH_MAX_CHARS_DEFAULT = 32_000
+try:
+    _FETCH_MAX_CHARS = int(os.getenv("BFCL_FETCH_MAX_CHARS") or FETCH_MAX_CHARS_DEFAULT)
+except ValueError:
+    _FETCH_MAX_CHARS = FETCH_MAX_CHARS_DEFAULT
 
 _DDG_COUNTRY_FIXUPS = {
     "uk": "GB",  # DDG says `uk`; ISO 3166 is GB
@@ -132,7 +146,18 @@ def _print_error_block(message: str) -> None:
 
 
 class WebSearchAPI(UpstreamWebSearchAPI):
-    """Upstream's ``WebSearchAPI``, searching with Brave."""
+    """Upstream's ``WebSearchAPI``, searching with Brave and capping fetched pages."""
+
+    # Upstream annotates `-> str` yet returns {"content": ...} or {"error": ...}
+    def fetch_url_content(self, url: str, mode: str = "raw") -> dict:  # pyright: ignore[reportIncompatibleMethodOverride]
+        """Upstream's tool (same arguments, same result shape), with the page cut to ``_FETCH_MAX_CHARS``."""
+        result = cast("dict[str, Any]", super().fetch_url_content(url, mode))
+        content = result.get("content")
+        if _FETCH_MAX_CHARS > 0 and isinstance(content, str) and len(content) > _FETCH_MAX_CHARS:
+            result["content"] = (
+                content[:_FETCH_MAX_CHARS] + f"\n\n[... truncated at {_FETCH_MAX_CHARS} of {len(content)} characters]"
+            )
+        return result
 
     # Upstream annotates `int | None` and `-> list` yet returns error dicts too; C901: one retry loop
     def search_engine_query(  # pyright: ignore[reportIncompatibleMethodOverride]  # noqa: C901

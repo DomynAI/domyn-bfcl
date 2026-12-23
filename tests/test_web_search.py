@@ -229,3 +229,39 @@ def test_throttle_spaces_out_concurrent_threads(monkeypatch):
     stamps.sort()
     gaps = [b - a for a, b in itertools.pairwise(stamps)]
     assert all(g >= 0.04 for g in gaps), gaps
+
+
+# --- fetch_url_content cap ----------------------------------------------------
+
+
+def fake_page(monkeypatch, text):
+    """Serve `text` as the page upstream's fetch_url_content downloads."""
+
+    class Page:
+        def raise_for_status(self):
+            pass
+
+    page = Page()
+    page.text = text
+    monkeypatch.setattr(web_search.requests, "get", lambda *a, **k: page)
+
+
+def test_fetch_caps_long_pages_and_says_so(api, monkeypatch):
+    monkeypatch.setattr(web_search, "_FETCH_MAX_CHARS", 100)
+    fake_page(monkeypatch, "x" * 250)
+    out = api.fetch_url_content("https://example.com", mode="raw")
+    assert out["content"].startswith("x" * 100)
+    assert out["content"][100:] == "\n\n[... truncated at 100 of 250 characters]"
+
+
+def test_fetch_keeps_short_pages_and_errors_whole(api, monkeypatch):
+    monkeypatch.setattr(web_search, "_FETCH_MAX_CHARS", 100)
+    fake_page(monkeypatch, "short")
+    assert api.fetch_url_content("https://example.com") == {"content": "short"}
+    assert "error" in api.fetch_url_content("https://example.com", mode="no-such-mode")
+
+
+def test_fetch_cap_zero_turns_it_off(api, monkeypatch):
+    monkeypatch.setattr(web_search, "_FETCH_MAX_CHARS", 0)
+    fake_page(monkeypatch, "x" * 250)
+    assert api.fetch_url_content("https://example.com") == {"content": "x" * 250}
